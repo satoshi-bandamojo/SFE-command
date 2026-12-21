@@ -1,0 +1,6 @@
+{
+  "name": "SFE Command",
+  "description": "Internal company management, operations, governance, and performance intelligence system for Space Float Engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
