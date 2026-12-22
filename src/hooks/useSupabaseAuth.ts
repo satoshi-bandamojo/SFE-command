@@ -151,8 +151,12 @@ export function useSupabaseAuth() {
       },
     });
     if (signInError) {
-      setError(signInError.message);
-      return signInError.message;
+      const message =
+        signInError.message.toLowerCase().includes('signups not allowed')
+          ? 'Email sign-in is disabled in Supabase. Enable email OTP sign-in and allow signups for existing workspace accounts, then try again.'
+          : signInError.message;
+      setError(message);
+      return message;
     }
     return null;
   }, []);
