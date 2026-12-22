@@ -1,23 +1,23 @@
 import React, { useState } from 'react';
-import { ArrowRight, CheckCircle2, Moon, Sun } from 'lucide-react';
+import { ArrowRight, Moon, Sun } from 'lucide-react';
 import { LOGIN_BACKDROP_URL } from '../../services/seedData';
 
 interface LoginViewProps {
   theme: 'dark' | 'light';
   authError?: string | null;
   onToggleTheme: () => void;
-  onSendMagicLink: (email: string) => Promise<string | null>;
+  onSignIn: (email: string, password: string) => Promise<string | null>;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   theme,
   authError,
   onToggleTheme,
-  onSendMagicLink,
+  onSignIn,
 }) => {
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -27,16 +27,18 @@ export const LoginView: React.FC<LoginViewProps> = ({
       setError('Enter your authorized workspace email.');
       return;
     }
+    if (!password) {
+      setError('Enter your password.');
+      return;
+    }
 
     setSubmitting(true);
     setError('');
-    const signInError = await onSendMagicLink(normalizedEmail);
+    const signInError = await onSignIn(normalizedEmail, password);
     setSubmitting(false);
     if (signInError) {
       setError(signInError);
-      return;
     }
-    setSent(true);
   };
 
   return (
@@ -94,28 +96,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Sign in to workspace
             </h2>
             <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-              Enter your authorized email to receive a secure sign-in link.
+              Enter your authorized email and password.
             </p>
           </div>
 
-          {sent ? (
-            <div className="rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/30 p-5">
-              <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
-              <p className="mt-3 text-sm font-semibold text-emerald-900 dark:text-emerald-200">
-                Check your email
-              </p>
-              <p className="mt-1 text-xs text-emerald-800 dark:text-emerald-300">
-                A secure sign-in link was sent to {email.trim().toLowerCase()}.
-              </p>
-              <button
-                type="button"
-                onClick={() => setSent(false)}
-                className="mt-4 text-xs font-medium text-emerald-800 dark:text-emerald-300 hover:underline cursor-pointer"
-              >
-                Use a different email
-              </button>
-            </div>
-          ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
                 <label
@@ -137,6 +121,25 @@ export const LoginView: React.FC<LoginViewProps> = ({
                   className="w-full px-3.5 py-2.5 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F1623] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500"
                 />
               </div>
+              <div>
+                <label
+                  htmlFor="sfe-password"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+                >
+                  Password
+                </label>
+                <input
+                  id="sfe-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setError('');
+                  }}
+                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F1623] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500"
+                />
+              </div>
 
               {(error || authError) && (
                 <p role="alert" className="text-xs text-rose-600 dark:text-rose-400 font-medium">
@@ -149,11 +152,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 disabled={submitting}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-md bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white transition-colors cursor-pointer"
               >
-                <span>{submitting ? 'Sending...' : 'Email me a sign-in link'}</span>
+                <span>{submitting ? 'Signing in...' : 'Sign in'}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
+              <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
+                If you lose your password, contact Administration.
+              </p>
             </form>
-          )}
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">

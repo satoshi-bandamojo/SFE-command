@@ -76,7 +76,7 @@ export default function App() {
         theme={theme}
         authError={auth.error}
         onToggleTheme={toggleTheme}
-        onSendMagicLink={auth.signInWithEmail}
+        onSignIn={auth.signInWithPassword}
       />
     );
   }

@@ -141,20 +141,16 @@ export function useSupabaseAuth() {
     };
   }, [loadProfile]);
 
-  const signInWithEmail = useCallback(async (email: string): Promise<string | null> => {
+  const signInWithPassword = useCallback(async (email: string, password: string): Promise<string | null> => {
     setError(null);
-    const { error: signInError } = await supabase.auth.signInWithOtp({
+    const { error: signInError } = await supabase.auth.signInWithPassword({
       email,
-      options: {
-        emailRedirectTo: window.location.origin,
-        shouldCreateUser: false,
-      },
+      password,
     });
     if (signInError) {
-      const message =
-        signInError.message.toLowerCase().includes('signups not allowed')
-          ? 'Email sign-in is disabled in Supabase. Enable email OTP sign-in and allow signups for existing workspace accounts, then try again.'
-          : signInError.message;
+      const message = signInError.message.toLowerCase().includes('invalid login credentials')
+        ? 'Invalid email or password.'
+        : signInError.message;
       setError(message);
       return message;
     }
@@ -175,7 +171,7 @@ export function useSupabaseAuth() {
     role,
     loading,
     error,
-    signInWithEmail,
+    signInWithPassword,
     signOut,
   };
 }
