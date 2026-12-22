@@ -97,7 +97,6 @@ export interface Profile {
   avatarUrl: string;
   isFoundingMember: boolean;
   active: boolean;
-  demoPasscode: string;
   createdAt: string;
 }
 
@@ -123,8 +122,8 @@ export interface Project {
   leadDepartmentId: string;
   ownerId: string;
   status: ProjectStatus;
-  startDate: string;
-  targetDate: string;
+  startDate: string | null;
+  targetDate: string | null;
   summary: string;
   budgetAmount: number;
   budgetCurrency: CurrencyCode;
@@ -181,7 +180,9 @@ export interface WorkOrder {
   projectId: string;
   departmentId: string;
   assigneeId: string;
+  responsibilityOwnerId: string;
   reviewerId: string;
+  approverId: string;
   createdBy: string;
   description: string;
   expectedDeliverable: string;

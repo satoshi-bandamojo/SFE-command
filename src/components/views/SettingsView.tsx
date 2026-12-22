@@ -223,7 +223,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border border-rose-500/50 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset Demo Data
+              Reload Supabase Data
             </button>
           </div>
         </div>
@@ -234,9 +234,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       <ConfirmDialog
         open={resetOpen}
-        title="Reset Demonstration Data"
-        message="This will clear all local changes you have made and restore the original seeded Space Float Engine demonstration records."
-        confirmLabel="Reset Data"
+        title="Reload Supabase Data"
+        message="This will reload the current Space Float Engine records from Supabase."
+        confirmLabel="Reload Data"
         onConfirm={onResetDemoData}
         onCancel={() => setResetOpen(false)}
       />

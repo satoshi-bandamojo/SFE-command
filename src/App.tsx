@@ -3,29 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityLog,
-  AvailabilityBlock,
-  CompanyDecision,
-  CompanySettings,
-  Department,
-  DocumentRecord,
-  Expense,
-  Invoice,
-  Meeting,
-  NavSection,
-  Objective,
-  Payment,
-  PerformanceReview,
-  Profile,
-  Project,
-  SFEDataStore,
-  TargetMeasurementBasis,
-  WorkOrder,
-} from './types/sfe';
+import { useCallback, useState } from 'react';
+import { NavSection } from './types/sfe';
 import { dataService } from './services/dataService';
-import { generateId } from './utils/labels';
+import { useSFEStore } from './hooks/useSFEStore';
+import { useSupabaseAuth } from './hooks/useSupabaseAuth';
 import { LoginView } from './components/auth/LoginView';
 import { AppShell } from './components/layout/AppShell';
 import { NotificationCenter } from './components/layout/NotificationCenter';
@@ -45,7 +27,16 @@ import { SettingsView } from './components/views/SettingsView';
 const OPERATING_REFERENCE_DATE = '2026-12-20';
 
 export default function App() {
-  const [store, setStore] = useState<SFEDataStore>(() => dataService.loadStore());
+  const auth = useSupabaseAuth();
+  const {
+    store,
+    currentUser,
+    currentRole,
+    unreadCount,
+    loading: storeLoading,
+    error: storeError,
+    actions,
+  } = useSFEStore(auth.profile, auth.role);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const initial = dataService.getTheme();
     if (initial === 'dark') {
@@ -56,44 +47,12 @@ export default function App() {
     return initial;
   });
 
-  const [sessionProfileId, setSessionProfileId] = useState<string | null>(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('autostart') === '1') {
-      const initialStore = dataService.loadStore();
-      return initialStore.profiles[0]?.id ?? null;
-    }
-    return dataService.getSessionProfileId();
-  });
-
   const [activeSection, setActiveSection] = useState<NavSection>('overview');
   const [notifOpen, setNotifOpen] = useState(false);
   const [openWorkOrderId, setOpenWorkOrderId] = useState<string | null>(null);
   const [createWoTrigger, setCreateWoTrigger] = useState<{ open: boolean; projectId?: string }>({
     open: false,
   });
-
-  useEffect(() => {
-    dataService.saveStore(store);
-  }, [store]);
-
-  const currentUser = useMemo(
-    () => store.profiles.find((p) => p.id === sessionProfileId) ?? null,
-    [store.profiles, sessionProfileId]
-  );
-
-  const currentRole = useMemo(
-    () => (currentUser ? store.roles.find((r) => r.id === currentUser.roleId) : undefined),
-    [store.roles, currentUser]
-  );
-
-  const unreadCount = useMemo(() => {
-    if (!currentUser) return 0;
-    return store.notifications.filter(
-      (n) =>
-        (n.recipientId === 'all' || n.recipientId === currentUser.id) &&
-        !n.readBy.includes(currentUser.id)
-    ).length;
-  }, [store.notifications, currentUser]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -103,60 +62,32 @@ export default function App() {
     });
   }, []);
 
-  const handleLogin = useCallback((profileId: string) => {
-    dataService.setSessionProfileId(profileId);
-    setSessionProfileId(profileId);
-    setActiveSection('overview');
-  }, []);
+  if (auth.loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0A0F18]">
+        <p className="text-sm text-slate-500 dark:text-slate-400">Checking secure workspace access...</p>
+      </div>
+    );
+  }
 
-  const handleLogout = useCallback(() => {
-    dataService.setSessionProfileId(null);
-    setSessionProfileId(null);
-  }, []);
-
-  const mutateStore = useCallback((updater: (prev: SFEDataStore) => SFEDataStore) => {
-    setStore((prev) => updater(prev));
-  }, []);
-
-  const pushNotification = useCallback(
-    (
-      recipientId: string,
-      kind: SFEDataStore['notifications'][number]['kind'],
-      title: string,
-      message: string,
-      linkSection: NavSection,
-      isCritical = false
-    ) => {
-      mutateStore((prev) => ({
-        ...prev,
-        notifications: [
-          {
-            id: generateId('notif'),
-            recipientId,
-            kind,
-            title,
-            message,
-            isCritical,
-            readBy: [],
-            linkSection,
-            createdAt: new Date().toISOString(),
-          },
-          ...prev.notifications,
-        ],
-      }));
-    },
-    [mutateStore]
-  );
-
-  if (!currentUser) {
+  if (!auth.session || !currentUser) {
     return (
       <LoginView
-        profiles={store.profiles}
-        roles={store.roles}
         theme={theme}
+        authError={auth.error}
         onToggleTheme={toggleTheme}
-        onLogin={handleLogin}
+        onSendMagicLink={auth.signInWithEmail}
       />
+    );
+  }
+
+  if (storeLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0A0F18]">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          Loading secure workspace data...
+        </p>
+      </div>
     );
   }
 
@@ -192,12 +123,7 @@ export default function App() {
         onSelectSection={setActiveSection}
         currentUser={currentUser}
         currentRole={currentRole}
-        profiles={store.profiles}
-        onSwitchUser={(pid) => {
-          dataService.setSessionProfileId(pid);
-          setSessionProfileId(pid);
-        }}
-        onLogout={handleLogout}
+        onLogout={auth.signOut}
         theme={theme}
         onToggleTheme={toggleTheme}
         unreadNotifications={unreadCount}
@@ -205,17 +131,20 @@ export default function App() {
         primaryActionLabel={primaryAction?.label}
         onPrimaryAction={primaryAction?.onClick}
       >
+        {storeError && (
+          <div
+            role="alert"
+            className="mb-6 rounded-md border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 px-4 py-3 text-sm text-rose-700 dark:text-rose-300"
+          >
+            {storeError}
+          </div>
+        )}
         {activeSection === 'overview' && (
           <OverviewView
             store={store}
             referenceDate={OPERATING_REFERENCE_DATE}
             onNavigate={setActiveSection}
-            onChangeTargetBasis={(basis: TargetMeasurementBasis) =>
-              mutateStore((prev) => ({
-                ...prev,
-                settings: { ...prev.settings, targetMeasurementBasis: basis },
-              }))
-            }
+            onChangeTargetBasis={actions.changeTargetBasis}
             onOpenWorkOrder={handleOpenWorkOrder}
           />
         )}
@@ -224,16 +153,7 @@ export default function App() {
           <ProjectsView
             store={store}
             currentUser={currentUser}
-            onAddProject={(proj: Omit<Project, 'id' | 'createdAt' | 'updatedAt'>) => {
-              const now = new Date().toISOString();
-              mutateStore((prev) => ({
-                ...prev,
-                projects: [
-                  { ...proj, id: generateId('proj'), createdAt: now, updatedAt: now },
-                  ...prev.projects,
-                ],
-              }));
-            }}
+            onAddProject={actions.addProject}
             onOpenWorkOrder={handleOpenWorkOrder}
             onCreateWorkOrderForProject={handleCreateWoForProject}
           />
@@ -250,126 +170,11 @@ export default function App() {
             initialCreateOpen={createWoTrigger.open}
             initialProjectId={createWoTrigger.projectId}
             onClearInitialCreate={() => setCreateWoTrigger({ open: false })}
-            onAddWorkOrder={(wo: Omit<WorkOrder, 'id' | 'code' | 'createdAt' | 'updatedAt' | 'comments' | 'attachments'>) => {
-              const now = new Date().toISOString();
-              const nextCode = `WO-${101 + store.workOrders.length + 1}`;
-              const created: WorkOrder = {
-                ...wo,
-                id: generateId('wo'),
-                code: nextCode,
-                attachments: [],
-                comments: [],
-                createdAt: now,
-                updatedAt: now,
-              };
-              mutateStore((prev) => ({
-                ...prev,
-                workOrders: [created, ...prev.workOrders],
-              }));
-              pushNotification(
-                created.assigneeId,
-                'assignment',
-                `New assignment: ${created.code}`,
-                `${currentUser.shortName} assigned "${created.title}" due ${created.dueDate}.`,
-                'work-orders',
-                true
-              );
-            }}
-            onUpdateWorkOrder={(id, patch) => {
-              mutateStore((prev) => ({
-                ...prev,
-                workOrders: prev.workOrders.map((w) =>
-                  w.id === id ? { ...w, ...patch, updatedAt: new Date().toISOString() } : w
-                ),
-              }));
-              const target = store.workOrders.find((w) => w.id === id);
-              if (target && patch.approvalStatus === 'approved') {
-                pushNotification(
-                  target.assigneeId,
-                  'approved',
-                  `Approved: ${target.code}`,
-                  `${currentUser.shortName} approved deliverable "${target.title}".`,
-                  'work-orders',
-                  false
-                );
-              } else if (target && patch.approvalStatus === 'revision_required') {
-                pushNotification(
-                  target.assigneeId,
-                  'revision',
-                  `Revision requested: ${target.code}`,
-                  `${currentUser.shortName} requested revisions on "${target.title}".`,
-                  'work-orders',
-                  true
-                );
-              }
-            }}
-            onAddComment={(workOrderId, body, kind) => {
-              mutateStore((prev) => ({
-                ...prev,
-                workOrders: prev.workOrders.map((w) =>
-                  w.id === workOrderId
-                    ? {
-                        ...w,
-                        updatedAt: new Date().toISOString(),
-                        comments: [
-                          ...w.comments,
-                          {
-                            id: generateId('c'),
-                            authorId: currentUser.id,
-                            body,
-                            kind,
-                            createdAt: new Date().toISOString(),
-                          },
-                        ],
-                      }
-                    : w
-                ),
-              }));
-            }}
-            onSubmitEvidence={(workOrderId, evidence, actualHours, note) => {
-              const target = store.workOrders.find((w) => w.id === workOrderId);
-              mutateStore((prev) => ({
-                ...prev,
-                workOrders: prev.workOrders.map((w) =>
-                  w.id === workOrderId
-                    ? {
-                        ...w,
-                        status: 'under_review',
-                        approvalStatus: 'pending',
-                        actualHours,
-                        completionEvidence: [...w.completionEvidence, evidence],
-                        updatedAt: new Date().toISOString(),
-                        comments: [
-                          ...w.comments,
-                          {
-                            id: generateId('c'),
-                            authorId: currentUser.id,
-                            body: note,
-                            kind: 'status_change',
-                            createdAt: new Date().toISOString(),
-                          },
-                        ],
-                      }
-                    : w
-                ),
-              }));
-              if (target) {
-                pushNotification(
-                  target.reviewerId,
-                  'review_needed',
-                  `Review requested: ${target.code}`,
-                  `${currentUser.shortName} submitted evidence for "${target.title}".`,
-                  'work-orders',
-                  true
-                );
-              }
-            }}
-            onDeleteWorkOrder={(id) => {
-              mutateStore((prev) => ({
-                ...prev,
-                workOrders: prev.workOrders.filter((w) => w.id !== id),
-              }));
-            }}
+            onAddWorkOrder={actions.addWorkOrder}
+            onUpdateWorkOrder={actions.updateWorkOrder}
+            onAddComment={actions.addWorkOrderComment}
+            onSubmitEvidence={actions.submitEvidence}
+            onDeleteWorkOrder={actions.deleteWorkOrder}
           />
         )}
 
@@ -378,24 +183,8 @@ export default function App() {
             store={store}
             currentRole={currentRole}
             referenceDate={OPERATING_REFERENCE_DATE}
-            onAddDepartment={(dept: Omit<Department, 'id' | 'createdAt'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                departments: [
-                  ...prev.departments,
-                  { ...dept, id: generateId('dept'), createdAt: new Date().toISOString() },
-                ],
-              }));
-            }}
-            onAddMember={(member: Omit<Profile, 'id' | 'createdAt'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                profiles: [
-                  ...prev.profiles,
-                  { ...member, id: generateId('prof'), createdAt: new Date().toISOString() },
-                ],
-              }));
-            }}
+            onAddDepartment={actions.addDepartment}
+            onAddMember={actions.addMember}
           />
         )}
 
@@ -403,36 +192,9 @@ export default function App() {
           <PerformanceView
             store={store}
             currentUser={currentUser}
-            onAddReview={(rev: Omit<PerformanceReview, 'id' | 'createdAt' | 'updatedAt'>) => {
-              const now = new Date().toISOString();
-              mutateStore((prev) => ({
-                ...prev,
-                performanceReviews: [
-                  { ...rev, id: generateId('pr'), createdAt: now, updatedAt: now },
-                  ...prev.performanceReviews,
-                ],
-              }));
-            }}
-            onChallengeReview={(reviewId, note) => {
-              mutateStore((prev) => ({
-                ...prev,
-                performanceReviews: prev.performanceReviews.map((r) =>
-                  r.id === reviewId
-                    ? { ...r, status: 'challenged', challengeNote: note, updatedAt: new Date().toISOString() }
-                    : r
-                ),
-              }));
-            }}
-            onAcknowledgeReview={(reviewId) => {
-              mutateStore((prev) => ({
-                ...prev,
-                performanceReviews: prev.performanceReviews.map((r) =>
-                  r.id === reviewId
-                    ? { ...r, status: 'acknowledged', updatedAt: new Date().toISOString() }
-                    : r
-                ),
-              }));
-            }}
+            onAddReview={actions.addPerformanceReview}
+            onChallengeReview={actions.challengeReview}
+            onAcknowledgeReview={actions.acknowledgeReview}
           />
         )}
 
@@ -440,15 +202,7 @@ export default function App() {
           <ReportsView
             store={store}
             currentUser={currentUser}
-            onAddActivity={(entry: Omit<ActivityLog, 'id' | 'createdAt'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                activityLogs: [
-                  { ...entry, id: generateId('act'), createdAt: new Date().toISOString() },
-                  ...prev.activityLogs,
-                ],
-              }));
-            }}
+            onAddActivity={actions.addActivity}
           />
         )}
 
@@ -456,41 +210,9 @@ export default function App() {
           <MeetingsView
             store={store}
             currentUser={currentUser}
-            onAddMeeting={(mtg: Omit<Meeting, 'id' | 'createdAt'>) => {
-              const created = { ...mtg, id: generateId('mtg'), createdAt: new Date().toISOString() };
-              mutateStore((prev) => ({
-                ...prev,
-                meetings: [created, ...prev.meetings],
-              }));
-              pushNotification(
-                'all',
-                'meeting',
-                `Meeting scheduled: ${created.title}`,
-                `${created.date} at ${created.startTime} (${created.timezone}).`,
-                'meetings',
-                false
-              );
-            }}
-            onToggleActionStatus={(actionId) => {
-              mutateStore((prev) => ({
-                ...prev,
-                meetingActions: prev.meetingActions.map((a) =>
-                  a.id === actionId
-                    ? { ...a, status: a.status === 'done' ? 'open' : 'done' }
-                    : a
-                ),
-              }));
-            }}
-            onAddDecision={(dec: Omit<CompanyDecision, 'id' | 'code'>) => {
-              const code = `DEC-${store.settings.operatingYear - 1}-0${store.companyDecisions.length + 1}`;
-              mutateStore((prev) => ({
-                ...prev,
-                companyDecisions: [
-                  { ...dec, id: generateId('dec'), code },
-                  ...prev.companyDecisions,
-                ],
-              }));
-            }}
+            onAddMeeting={actions.addMeeting}
+            onToggleActionStatus={actions.toggleMeetingActionStatus}
+            onAddDecision={actions.addDecision}
           />
         )}
 
@@ -498,15 +220,7 @@ export default function App() {
           <CalendarView
             store={store}
             currentUser={currentUser}
-            onAddAvailability={(block: Omit<AvailabilityBlock, 'id'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                availabilityBlocks: [
-                  ...prev.availabilityBlocks,
-                  { ...block, id: generateId('av') },
-                ],
-              }));
-            }}
+            onAddAvailability={actions.addAvailability}
           />
         )}
 
@@ -514,27 +228,9 @@ export default function App() {
           <FinanceView
             store={store}
             currentRole={currentRole}
-            onAddPayment={(payment: Omit<Payment, 'id'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                payments: [{ ...payment, id: generateId('pay') }, ...prev.payments],
-                invoices: prev.invoices.map((inv) =>
-                  inv.id === payment.invoiceId ? { ...inv, status: 'paid' } : inv
-                ),
-              }));
-            }}
-            onAddExpense={(expense: Omit<Expense, 'id'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                expenses: [{ ...expense, id: generateId('exp') }, ...prev.expenses],
-              }));
-            }}
-            onAddInvoice={(invoice: Omit<Invoice, 'id'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                invoices: [{ ...invoice, id: generateId('inv') }, ...prev.invoices],
-              }));
-            }}
+            onAddPayment={actions.addPayment}
+            onAddExpense={actions.addExpense}
+            onAddInvoice={actions.addInvoice}
           />
         )}
 
@@ -542,16 +238,7 @@ export default function App() {
           <DocumentsView
             store={store}
             currentUser={currentUser}
-            onAddDocument={(doc: Omit<DocumentRecord, 'id' | 'createdAt' | 'updatedAt'>) => {
-              const now = new Date().toISOString();
-              mutateStore((prev) => ({
-                ...prev,
-                documents: [
-                  { ...doc, id: generateId('doc'), createdAt: now, updatedAt: now },
-                  ...prev.documents,
-                ],
-              }));
-            }}
+            onAddDocument={actions.addDocument}
           />
         )}
 
@@ -559,23 +246,8 @@ export default function App() {
           <ObjectivesView
             store={store}
             currentUser={currentUser}
-            onAddObjective={(obj: Omit<Objective, 'id' | 'createdAt'>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                objectives: [
-                  ...prev.objectives,
-                  { ...obj, id: generateId('obj'), createdAt: new Date().toISOString() },
-                ],
-              }));
-            }}
-            onUpdateObjectiveProgress={(objectiveId, progress) => {
-              mutateStore((prev) => ({
-                ...prev,
-                objectives: prev.objectives.map((o) =>
-                  o.id === objectiveId ? { ...o, progress } : o
-                ),
-              }));
-            }}
+            onAddObjective={actions.addObjective}
+            onUpdateObjectiveProgress={actions.updateObjectiveProgress}
           />
         )}
 
@@ -584,16 +256,8 @@ export default function App() {
             store={store}
             theme={theme}
             onToggleTheme={toggleTheme}
-            onUpdateSettings={(patch: Partial<CompanySettings>) => {
-              mutateStore((prev) => ({
-                ...prev,
-                settings: { ...prev.settings, ...patch },
-              }));
-            }}
-            onResetDemoData={() => {
-              const fresh = dataService.resetToDemo();
-              setStore(fresh);
-            }}
+            onUpdateSettings={actions.updateSettings}
+            onResetDemoData={actions.resetDemoData}
           />
         )}
       </AppShell>
@@ -603,26 +267,8 @@ export default function App() {
         onClose={() => setNotifOpen(false)}
         notifications={store.notifications}
         currentUserId={currentUser.id}
-        onMarkRead={(id) => {
-          mutateStore((prev) => ({
-            ...prev,
-            notifications: prev.notifications.map((n) =>
-              n.id === id && !n.readBy.includes(currentUser.id)
-                ? { ...n, readBy: [...n.readBy, currentUser.id] }
-                : n
-            ),
-          }));
-        }}
-        onMarkAllRead={() => {
-          mutateStore((prev) => ({
-            ...prev,
-            notifications: prev.notifications.map((n) =>
-              n.readBy.includes(currentUser.id)
-                ? n
-                : { ...n, readBy: [...n.readBy, currentUser.id] }
-            ),
-          }));
-        }}
+        onMarkRead={actions.markNotificationRead}
+        onMarkAllRead={actions.markAllNotificationsRead}
         onNavigate={setActiveSection}
       />
     </>

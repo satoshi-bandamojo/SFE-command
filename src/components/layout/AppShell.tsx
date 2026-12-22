@@ -43,8 +43,6 @@ interface AppShellProps {
   onSelectSection: (section: NavSection) => void;
   currentUser: Profile;
   currentRole?: Role;
-  profiles: Profile[];
-  onSwitchUser: (profileId: string) => void;
   onLogout: () => void;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -60,8 +58,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSelectSection,
   currentUser,
   currentRole,
-  profiles,
-  onSwitchUser,
   onLogout,
   theme,
   onToggleTheme,
@@ -133,7 +129,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         })}
       </nav>
 
-      {/* Current user + role switcher */}
+      {/* Current user */}
       <div className="p-3 border-t border-slate-200 dark:border-slate-800/90 space-y-2.5 shrink-0">
         <div className="flex items-center gap-2.5 px-2 py-1.5">
           <Avatar src={currentUser.avatarUrl} name={currentUser.fullName} size="sm" />
@@ -147,24 +143,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </div>
 
-        <label className="block px-2">
-          <span className="sr-only">Switch demonstration role</span>
-          <select
-            aria-label="Switch active role"
-            value={currentUser.id}
-            onChange={(e) => onSwitchUser(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0A0F18] text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
-          >
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                View as: {p.shortName}
-              </option>
-            ))}
-          </select>
-        </label>
-
         <div className="flex items-center justify-between px-2 pt-1 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>Demo data</span>
+          <span>Authenticated account</span>
           <button
             type="button"
             onClick={onLogout}

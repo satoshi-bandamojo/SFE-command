@@ -82,6 +82,9 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
     projectId: store.projects[0]?.id ?? '',
     departmentId: currentRole?.canPublishCrossDepartment ? 'dept-tech' : currentUser.departmentId,
     assigneeId: currentUser.id,
+    responsibilityOwnerId: currentUser.id,
+    reviewerId: currentUser.id,
+    approverId: currentUser.id,
     description: '',
     expectedDeliverable: '',
     priority: 'high' as PriorityLevel,
@@ -175,7 +178,9 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
       projectId: newWo.projectId,
       departmentId: canPublishAny ? newWo.departmentId : currentUser.departmentId,
       assigneeId: newWo.assigneeId,
-      reviewerId: 'prof-td',
+      responsibilityOwnerId: newWo.responsibilityOwnerId,
+      reviewerId: newWo.reviewerId,
+      approverId: newWo.approverId,
       createdBy: currentUser.id,
       description: newWo.description.trim() || newWo.expectedDeliverable.trim(),
       expectedDeliverable: newWo.expectedDeliverable.trim(),
@@ -374,7 +379,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
         {selectedWo && (
           <div className="space-y-6">
             {/* Status & key facts */}
-            <div className="grid sm:grid-cols-4 gap-4 pb-4 border-b border-slate-200 dark:border-slate-800 text-xs">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 pb-4 border-b border-slate-200 dark:border-slate-800 text-xs">
               <div>
                 <label htmlFor="wo-status-select" className="block text-slate-500 dark:text-slate-400 mb-1">
                   Status
@@ -401,10 +406,33 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                 </select>
               </div>
               <div>
-                <p className="text-slate-500 dark:text-slate-400">Assignee / Reviewer</p>
+                <p className="text-slate-500 dark:text-slate-400">Created by</p>
                 <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
-                  {store.profiles.find((p) => p.id === selectedWo.assigneeId)?.shortName} /{' '}
-                  {store.profiles.find((p) => p.id === selectedWo.reviewerId)?.shortName}
+                  {store.profiles.find((p) => p.id === selectedWo.createdBy)?.fullName ?? 'Unknown'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500 dark:text-slate-400">Responsibility owner</p>
+                <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                  {store.profiles.find((p) => p.id === selectedWo.responsibilityOwnerId)?.fullName ?? 'Unknown'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500 dark:text-slate-400">Performed by</p>
+                <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                  {store.profiles.find((p) => p.id === selectedWo.assigneeId)?.fullName ?? 'Unassigned'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500 dark:text-slate-400">Reviewed by</p>
+                <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                  {store.profiles.find((p) => p.id === selectedWo.reviewerId)?.fullName ?? 'Unassigned'}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500 dark:text-slate-400">Approved by</p>
+                <p className="mt-1 font-medium text-slate-900 dark:text-slate-100">
+                  {store.profiles.find((p) => p.id === selectedWo.approverId)?.fullName ?? 'Unassigned'}
                 </p>
               </div>
               <div>
@@ -539,6 +567,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                         onUpdateWorkOrder(selectedWo.id, {
                           status: 'revision_required',
                           approvalStatus: 'revision_required',
+                          reviewerId: currentUser.id,
                         });
                         onAddComment(
                           selectedWo.id,
@@ -557,6 +586,7 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                         onUpdateWorkOrder(selectedWo.id, {
                           status: 'completed',
                           approvalStatus: 'approved',
+                          approverId: currentUser.id,
                         });
                         onAddComment(
                           selectedWo.id,
@@ -693,10 +723,10 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-4">
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="wo-assignee" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
-                Assigned individual
+                Performed by / assigned individual
               </label>
               <select
                 id="wo-assignee"
@@ -711,6 +741,60 @@ export const WorkOrdersView: React.FC<WorkOrdersViewProps> = ({
                 ))}
               </select>
             </div>
+            <div>
+              <label htmlFor="wo-owner" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Responsibility owner
+              </label>
+              <select
+                id="wo-owner"
+                value={newWo.responsibilityOwnerId}
+                onChange={(e) => setNewWo({ ...newWo, responsibilityOwnerId: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A0F18] text-slate-900 dark:text-slate-100"
+              >
+                {store.profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="wo-reviewer" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Reviewer
+              </label>
+              <select
+                id="wo-reviewer"
+                value={newWo.reviewerId}
+                onChange={(e) => setNewWo({ ...newWo, reviewerId: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A0F18] text-slate-900 dark:text-slate-100"
+              >
+                {store.profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="wo-approver" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Approver
+              </label>
+              <select
+                id="wo-approver"
+                value={newWo.approverId}
+                onChange={(e) => setNewWo({ ...newWo, approverId: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0A0F18] text-slate-900 dark:text-slate-100"
+              >
+                {store.profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="wo-priority" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
                 Priority

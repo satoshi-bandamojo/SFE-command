@@ -274,7 +274,6 @@ export const DepartmentsView: React.FC<DepartmentsViewProps> = ({
               avatarUrl: '',
               isFoundingMember: false,
               active: true,
-              demoPasscode: 'sfe-demo',
             });
             setMemberForm({ fullName: '', email: '', jobTitle: '', departmentId: store.departments[0]?.id ?? '' });
             setAddMemberOpen(false);

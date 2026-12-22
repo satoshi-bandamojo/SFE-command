@@ -311,7 +311,7 @@ export function formatCurrency(amount: number, currency: CurrencyCode = 'USD', c
   return `MWK ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(amount)}`;
 }
 
-export function formatShortDate(dateStr: string): string {
+export function formatShortDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '—';
   const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return dateStr;
